@@ -8,7 +8,7 @@ import matplotlib as mpl
 from matplotlib.figure import Figure
 
 from . import control, learning
-from .data import learning_scores, read_study
+from .data import latest_reproduction, learning_scores, read_study
 from .style import STYLE
 
 
@@ -17,6 +17,11 @@ def export_figures(
     only: str | None = None, output: Path | None = None,
 ) -> Path:
     """Save one 600 dpi PNG per figure with the source run in its metadata."""
+
+    # Resolve both sources before rendering, even if another run finishes meanwhile.
+    if case_dir is None and full_dir is None:
+        pair = latest_reproduction()
+        case_dir, full_dir = pair.get("all"), pair.get("full")
 
     panels = {}
     if only in (None, "response"):

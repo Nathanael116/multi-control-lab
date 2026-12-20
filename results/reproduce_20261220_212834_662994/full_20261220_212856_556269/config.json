@@ -1,0 +1,98 @@
+{
+  "command": "pdm run python main.py reproduce",
+  "settings": {
+    "info": "full",
+    "steps": 50,
+    "tolerance": 0.02,
+    "kp": 20.0,
+    "kd": 6.0,
+    "horizon": 8,
+    "terminal_weight": 1.0,
+    "regularization": 0.0001
+  },
+  "runs": 5280,
+  "dt": 0.1,
+  "plant": "fixed-pivot inverted pendulum",
+  "integrator": "semi-implicit Euler",
+  "gravity_m_s2": 9.81,
+  "length_m": 1.0,
+  "damping": 0.2,
+  "mass_nominal_kg": 1.0,
+  "mass_bounds_kg": [
+    0.8,
+    1.2
+  ],
+  "torque_bounds_Nm": [
+    -8.0,
+    8.0
+  ],
+  "state_scale": [
+    1.0,
+    3.0
+  ],
+  "torque_weight": 0.005,
+  "terminal_matrix": [
+    [
+      2.0,
+      1.0
+    ],
+    [
+      1.0,
+      2.0
+    ]
+  ],
+  "initial_guess_pd": [
+    20.0,
+    6.0
+  ],
+  "optimizer": "SLSQP",
+  "ftol": 1e-10,
+  "maxiter": 100,
+  "feature_scale": 0.45,
+  "sampling": "uniform by area in scaled coordinates",
+  "python": "3.13.2",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "test_seed": 2027,
+  "test_regions": [
+    [
+      "core",
+      0.0,
+      0.25
+    ],
+    [
+      "outer",
+      0.45,
+      0.65
+    ]
+  ],
+  "grid_radii": [
+    0.1,
+    0.2,
+    0.25,
+    0.6
+  ],
+  "grid_masses_kg": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2
+  ],
+  "seeds": [
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "sizes": [
+    25,
+    100,
+    400
+  ],
+  "training_radii": [
+    0.15,
+    0.45
+  ]
+}

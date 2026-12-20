@@ -28,7 +28,7 @@ def test_ridge_fit(column):
     target = np.concatenate((labels, np.zeros(6)))
     expected = np.linalg.lstsq(design, target, rcond=None)[0]
 
-    np.testing.assert_allclose(model.weights, expected, atol=1e-10)
+    np.testing.assert_allclose(model.weights, expected, atol=1e-10) # type: ignore
     assert model(np.zeros(2)) == 0.0
     assert model(-states[0]) == pytest.approx(-model(states[0]))
 

@@ -1,6 +1,11 @@
 """Organize individual runs and paired closed-loop experiments."""
 
-from dataclasses import dataclass
+import json
+import platform
+import sys
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from pathlib import Path
 from time import perf_counter_ns
 
 import numpy as np
@@ -230,3 +235,62 @@ def nominal_experiment(controller: str = "robust") -> ExperimentResult:
     """Run one controller at the reference state and nominal mass."""
 
     return run_study(Settings(info=controller)).runs[0]
+
+
+def reproduce_report(
+    output: Path = Path("."), case_dir: Path | None = None, full_dir: Path | None = None,
+) -> Path:
+    """Run the report end to end, optionally reusing explicitly chosen batches."""
+
+    import pandas as pd
+    import scipy
+
+    from src.plotter import export_figures
+    from src.plotter.data import Study, read_study
+    from src.plotter.supplement import export_supplement
+    from src.reproduction.ablation import run_ablations
+    from src.reproduction.checks import certificates, recovery
+    from src.reproduction.prediction import identification, solver_scan
+    from src.reproduction.tables import check_study, original_tables
+
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    folder = output / "results" / f"reproduce_{stamp}"
+    tables = folder / "tables"
+    figures = output / "figures" / f"pendulum_{stamp}"
+    tables.mkdir(parents=True)
+
+    def prepare(mode: str, saved: Path | None) -> Study:
+        if saved is None:
+            print(f"Generating {mode} study...", flush=True)
+            settings = Settings(info=mode)
+            saved = run_study(settings).save(asdict(settings), root=folder)
+        study = read_study(mode, saved)
+        check_study(study, mode)
+        return study
+
+    print(f"Report results: {folder}", flush=True)
+    case = prepare("all", case_dir)
+    full = prepare("full", full_dir)
+    original_tables(case, full, tables)
+    print("Refitting policies and checking the two appendices...", flush=True)
+    scores = run_ablations(full, tables)
+    certificates(full.folder, scores).to_csv(tables / "certificates.csv", index=False)
+    recovery().to_csv(tables / "recovery.csv", index=False)
+    print("Running the identification and solver comparisons...", flush=True)
+    identification(full, tables)
+    solver_scan(full, tables)
+    export_figures(case.folder, full.folder, output=figures)
+    export_supplement(tables, figures)
+
+    # Only completed reproductions have a manifest. Source batches remain untouched.
+    manifest = dict(
+        command=" ".join(["python main.py", *sys.argv[1:]]),
+        python=platform.python_version(), platform=platform.platform(), numpy=np.__version__,
+        scipy=scipy.__version__, pandas=pd.__version__,
+        all=str(case.folder), full=str(full.folder), figures=str(figures),
+        reused_all=case_dir is not None, reused_full=full_dir is not None,
+        files=sorted(p.name for p in tables.glob("*.csv")),
+    )
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"Figures: {figures}")
+    return folder

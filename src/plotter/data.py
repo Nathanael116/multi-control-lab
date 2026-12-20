@@ -36,9 +36,28 @@ class Study:
         return group.sort_values("seed").model.tolist()
 
 
+def latest_reproduction() -> dict[str, Path]:
+    """Use a completed run only when both source studies are available."""
+
+    for file in sorted(Path("results").glob("reproduce_*/manifest.json"), reverse=True):
+        try:
+            manifest = json.loads(file.read_text(encoding="utf-8"))
+            folders = {mode: Path(manifest[mode].replace("\\", "/")) for mode in ("all", "full")}
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            continue
+
+        common = ("config.json", "summary.csv", "models.csv", "trajectories.npz")
+        if (all((folder / name).is_file() for folder in folders.values() for name in common)
+                and (folders["full"] / "test.csv").is_file()):
+            return folders
+    return {}
+
+
 def read_study(mode: str, folder: Path | None = None) -> Study:
     """Load a saved comparison without importing the simulation or controllers."""
 
+    if folder is None:
+        folder = latest_reproduction().get(mode)
     if folder is None:
         folder = max(Path("results").glob(f"{mode}_*"), default=None)
     if folder is None or not (folder / "config.json").is_file():
@@ -88,7 +107,7 @@ def learning_scores(study: Study) -> pd.DataFrame:
     scores["gap_p95_pct"] = gaps[scores.model].abs().quantile(0.95).to_numpy()
     for region, points in study.test.groupby("region"):
         errors = points[scores.model].sub(points.nmpc, axis=0)
-        scores[f"{region}_rmse"] = np.sqrt((errors**2).mean()).to_numpy()
+        scores[f"{region}_rmse"] = np.sqrt((errors**2).mean()).to_numpy() #type: ignore
     for group, runs in [("core", study.core), ("stress", study.stress)]:
         rates = runs.status.eq("settled").groupby(runs.model).mean()
         scores[f"{group}_settled_pct"] = 100 * scores.model.map(rates)
@@ -101,7 +120,7 @@ def stress_counts(study: Study) -> tuple[pd.DataFrame, pd.DataFrame]:
     runs = study.stress
     names = {"robust": "Robust PD", "nmpc": "NMPC"}
     for row in study.models.sort_values(["radius", "samples"], ascending=[False, True]).itertuples():
-        names[row.model] = f"{row.samples} labels, r = {row.radius:.2f}"
+        names[row.model] = f"{row.samples} labels, r = {row.radius:.2f}" #type: ignore
     grouped = runs.status.eq("settled").groupby([runs.model.map(names), runs.mass])
     order = list(dict.fromkeys(names.values()))
     return grouped.sum().unstack().loc[order], grouped.size().unstack().loc[order]

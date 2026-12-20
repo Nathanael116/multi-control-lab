@@ -12,7 +12,7 @@ from src.core.system import scaled_state, system_step
 
 
 class NMPCController(Controller):
-    """Replan a bounded torque sequence using the nominal mass.
+    """Replan a bounded torque sequence with a fixed prediction mass per solve.
 
     The terminal weight multiplies a quadratic form in scaled coordinates.
     The local NMPC guarantee assumes the nominal plant and global optima.
@@ -26,6 +26,8 @@ class NMPCController(Controller):
         ftol: float = config.FTOL,
         maxiter: int = config.MAXITER,
     ) -> None:
+        # An identifying controller can update this estimate between solves.
+        self.prediction_mass = config.MASS_NOMINAL
         self.horizon = horizon
         self.terminal_weight = terminal_weight
         self.ftol = ftol
@@ -35,12 +37,12 @@ class NMPCController(Controller):
         self.solver_log: list[tuple[int, int]] | None = None
 
     def predict(self, x: FloatArray, inputs: FloatArray) -> FloatArray:
-        """Return the current state followed by the nominal predictions."""
+        """Return the current state followed by the predicted trajectory."""
 
         states = np.empty((len(inputs) + 1, 2))
         states[0] = x
         for k, u in enumerate(inputs):
-            states[k + 1] = system_step(states[k], u, config.MASS_NOMINAL)
+            states[k + 1] = system_step(states[k], u, self.prediction_mass)
         return states
 
     def initial_guess(self, x: FloatArray) -> FloatArray:
@@ -49,7 +51,7 @@ class NMPCController(Controller):
         inputs = np.empty(self.horizon)
         for k in range(self.horizon):
             inputs[k] = self.feedback(x)
-            x = system_step(x, inputs[k], config.MASS_NOMINAL)
+            x = system_step(x, inputs[k], self.prediction_mass)
         return inputs
 
     def objective(self, inputs: FloatArray, x: FloatArray) -> float:
@@ -76,7 +78,7 @@ class NMPCController(Controller):
         cost = self._cost(y, inputs)
 
         h = config.DT
-        inertia = config.MASS_NOMINAL * config.LENGTH**2
+        inertia = self.prediction_mass * config.LENGTH**2
         gravity = config.GRAVITY / config.LENGTH
         decay = 1 - h * config.DAMPING / inertia
         gradient = np.empty_like(inputs, dtype=float)

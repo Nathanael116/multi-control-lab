@@ -1,5 +1,7 @@
 """Check paired statistics, timing units and the saved-results plotting command."""
 
+import json
+import shutil
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -15,7 +17,7 @@ import main
 from src.experiment import Settings, run_study
 from src.plotter.control import contraction_bound, default_certificate, response
 from src.plotter.data import (
-    Study, learning_scores, online_times, paired_cost, peak_ratios, read_study, stress_counts,
+    Study, latest_reproduction, learning_scores, online_times, paired_cost, peak_ratios, read_study, stress_counts,
 )
 
 
@@ -72,16 +74,41 @@ def saved_case(tmp_path, monkeypatch):
     return run_study(settings).save(asdict(settings))
 
 
+def test_latest_complete_pair_and_explicit_override(saved_case):
+    root = Path("results")
+    for stamp in ("01", "02", "03"):
+        batch = root / f"reproduce_{stamp}"
+        case = shutil.copytree(saved_case, batch / "all_saved")
+        full = shutil.copytree(saved_case, batch / "full_saved")
+        if stamp != "03":
+            (full / "test.csv").touch()
+        paths = dict(all=case.as_posix(), full=full.as_posix())
+        (batch / "manifest.json").write_text(json.dumps(paths), encoding="utf-8")
+
+    expected = root / "reproduce_02"
+    assert latest_reproduction() == dict(all=expected / "all_saved", full=expected / "full_saved")
+    assert read_study("all").folder == expected / "all_saved"
+    assert read_study("all", saved_case).folder == saved_case
+
+
+def test_unfinished_reproduction_falls_back_to_standalone(saved_case):
+    batch = Path("results/reproduce_01")
+    batch.mkdir()
+    assert read_study("all").folder == saved_case
+    (batch / "manifest.json").write_text("{", encoding="utf-8")
+    assert read_study("all").folder == saved_case
+
+
 def test_response_samples_and_hold(saved_case):
     case = read_study("all", saved_case)
     fig = Figure()
     response(case, fig)
     angle, velocity, torque = fig.axes
-    np.testing.assert_allclose(angle.lines[0].get_xdata(), [0, 0.1, 0.2, 0.3])
-    np.testing.assert_allclose(velocity.lines[1].get_ydata(), case.states[1, :, 1])
-    stairs = torque.patches[2].get_data()
+    np.testing.assert_allclose(angle.lines[0].get_xdata(), [0, 0.1, 0.2, 0.3]) # type: ignore
+    np.testing.assert_allclose(velocity.lines[1].get_ydata(), case.states[1, :, 1]) # type: ignore
+    stairs = torque.patches[2].get_data() # type: ignore
     np.testing.assert_allclose(stairs.values, case.inputs[2, :, 0])
-    np.testing.assert_allclose(stairs.edges, angle.lines[0].get_xdata())
+    np.testing.assert_allclose(stairs.edges, angle.lines[0].get_xdata()) # type: ignore
 
 
 def test_certificate_depends_on_the_saved_design(saved_case):

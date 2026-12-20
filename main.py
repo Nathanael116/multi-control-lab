@@ -17,7 +17,7 @@ def parse_args() -> tuple[Settings, bool]:
 
     parser = argparse.ArgumentParser(
         description=__doc__, argument_default=argparse.SUPPRESS,
-        epilog="For publication figures from saved results, run python main.py plot --help.",
+        epilog="See 'main.py plot --help' for figures or 'main.py reproduce --help' for the report.",
     )
     parser.add_argument(
         "-i", "--info", "--controller", type=lambda s: s.removesuffix("_controller"),
@@ -129,9 +129,30 @@ def plot_results() -> None:
     print(f"Figures saved to {folder}")
 
 
+def reproduce() -> None:
+    """Recreate the course report's numerical results and six figures."""
+
+    from src.experiment import reproduce_report
+
+    parser = argparse.ArgumentParser(prog="main.py reproduce", description=reproduce.__doc__)
+    parser.add_argument("--output", type=Path, default=Path("."),
+                        help="Parent directory for results/ and figures/ (default current directory).")
+    parser.add_argument("--case-dir", type=Path, help="Reuse a saved default all_* study.")
+    parser.add_argument("--full-dir", type=Path, help="Reuse a saved default full_* study.")
+    args = parser.parse_args(sys.argv[2:])
+    try:
+        folder = reproduce_report(args.output, args.case_dir, args.full_dir)
+    except (ValueError, FileNotFoundError, RuntimeError) as error:
+        parser.error(str(error))
+    print(f"Report complete. See {folder / 'manifest.json'}")
+
+
 def main() -> None:
     """Run the requested study and report completed and failed runs separately."""
 
+    if sys.argv[1:2] == ["reproduce"]:
+        reproduce()
+        return
     if sys.argv[1:2] == ["plot"]:
         plot_results()
         return

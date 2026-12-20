@@ -68,11 +68,11 @@ class StudyResults:
         self.runs.append(result)
         self.summary.append(row)
 
-    def save(self, settings: dict) -> Path:
+    def save(self, settings: dict, root: Path = Path("results")) -> Path:
         """Save each invocation separately, including the final sampled states."""
 
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        folder = Path("results") / f"{settings['info']}_{stamp}"
+        folder = root / f"{settings['info']}_{stamp}"
         folder.mkdir(parents=True)
 
         for name in ("summary", "solver", "training", "models", "test"):
@@ -118,8 +118,8 @@ class StudyResults:
         )
         if settings["info"] == "full":
             metadata.update(
-                test_seed=config.TEST_SEED, test_regions=config.TEST_REGIONS,
-                grid_radii=config.GRID_RADII, grid_masses_kg=config.GRID_MASSES,
+                test_seed=config.TEST_SEED, test_regions=config.TEST_REGIONS, #type: ignore
+                grid_radii=config.GRID_RADII, grid_masses_kg=config.GRID_MASSES, #type: ignore
                 seeds=sorted({row["seed"] for row in self.models}),
                 sizes=sorted({row["samples"] for row in self.models}),
                 training_radii=sorted({row["radius"] for row in self.models}),

@@ -15,12 +15,14 @@ This Python project compares three controllers on the same fixed-pivot inverted 
 ## Representative results
 
 <p align="center">
-  <img src="figures/pendulum_20261220_193631_920774/01_response.png" width="460" alt="Angle, angular velocity and torque for all three controllers during the first two seconds of the nominal run">
+  <img src="figures/pendulum_20261220_212834_662994/01_response.png" width="460" alt="Angle, angular velocity and torque for all three controllers during the first two seconds of the nominal run">
 </p>
 
 In the nominal 1.0 kg run, the learned controller settled in 1.1 s, NMPC in 1.2 s and robust PD in 1.4 s. NMPC had the lowest cumulative cost over five seconds. The learned controller used 100 labels and seed 11.
 
-All three methods settled in every core case. At training radius 0.45, **100 labels** was the smallest tested sample count that met the 5% cost criterion across all five seeds. The criterion uses the 95th percentile of the absolute percentage difference from NMPC over 180 matched cases.
+All three methods settled in every core case. With the original cubic fit at radius 0.45, **75 labels** was the first tested budget to pass after adding the intermediate sizes. The worst of five seed-specific 95th percentiles of the absolute relative cost gap to NMPC was 4.98% over the 180 matched core cases. All five seeds must also match the NMPC settling rate. This is an empirical threshold for the tested grid.
+
+With 100 labels per seed, the original fit settled in 224 of 300 large-deviation trials. Excluding saturated labels, using a one-sided loss, or switching to PD outside the inner ellipse each gave 280 of 300. With the same 100 labels, the linear fit's worst-seed cost gap fell from 8.462% to 0.216% after filtering. The filtered cubic reached 0.012%. The report distinguishes reaching the target at five seconds from remaining above horizontal throughout the run.
 
 ## Installation
 
@@ -28,6 +30,35 @@ Use Python 3.13 and PDM. The tested versions are Python 3.13.2 and PDM 2.29.8. R
 
 ```powershell
 pdm install
+```
+
+## Reproduce the report
+
+```powershell
+pdm run python main.py reproduce
+```
+
+This command generates the nominal comparison and full study, fits the additional policies from shared label prefixes, runs the identification and solver comparisons, verifies both appendices, and generates eight PNG figures. It uses the project code and locked dependencies. No downloaded results, report source files or local drive paths are needed.
+
+Each run creates `results/reproduce_<timestamp>/` and `figures/pendulum_<timestamp>/`. The final `manifest.json` lists the exact study paths, environment, figures directory and tables. The `tables/` subdirectory contains CSVs with unrounded values. Timing is measured locally and varies with hardware, system load and software versions. Compare costs and rates before comparing timing distributions.
+
+| Report location                                                           | Files in `tables/`                                                                             |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 3.1, 5.1–5.2 · PD bounds, nominal response, mass sweep                    | `nominal.csv`, `mass.csv`                                                                      |
+| 5.3 · Original budgets and per-seed metrics                               | `budgets.csv`, `original_seeds.csv`                                                            |
+| 5.4 · Large deviations and torque decomposition                           | `stress.csv`, `coverage.csv`                                                                   |
+| 5.3, 5.5 · Intermediate sizes, loss, switching, terminal and ridge checks | `ablations.csv`, `ablation_seeds.csv`, `ablation_cases.csv`, `torque_ray.csv`, `baselines.csv` |
+| 5.6 · One-step mass identification                                        | `identification.csv`, `identification_cases.csv`, `identification_noise.csv`                   |
+| 5.7 · Timing and solver sensitivity                                       | `online.csv`, `solver_scan.csv`, `scan_cases.csv`, `scan_timings.csv`                          |
+| A · Exact vertex tests on the fitted weights                              | `certificates.csv`                                                                             |
+| B · Maximum braking and feasible return sequences                         | `recovery.csv`                                                                                 |
+
+The original `full` study covers 25, 100 and 400 labels plus the small-radius comparison. The reproduction adds 50, 75, 150 and 200 labels at radius 0.45. In `ablations.csv`, filter by `method=cubic` to compare all seven budgets. At 100 labels, compare `linear` and `cubic` with their filtered counterparts `linear_filter` and `filter`. Filtering discards saturated labels after generation. The `censored` cubic uses a one-sided loss. The `switch` policy uses the original cubic when the quadratic value is at most 0.10 and PD elsewhere. The identification comparison starts each trajectory with the nominal mass. It estimates inverse mass once from the first informative transition, projects it onto the known interval and freezes the estimate. The noise scan perturbs only the two angular velocity readings for this calculation. It reuses 1,000 paired draws per core case (seed 2028) with fixed torque and angle. It measures estimation error, not noisy closed-loop performance.
+
+For a separate output location, use `python main.py reproduce --output path/to/workspace`. To reuse a previous default study, provide its exact directory. Replace the example paths below with the saved paths. Omitted studies are regenerated. Reuse skips the original study only, so the supplementary simulations and timings are still recomputed.
+
+```powershell
+pdm run python main.py reproduce --case-dir results/all_TIMESTAMP --full-dir results/full_TIMESTAMP
 ```
 
 ## Quick start
@@ -64,14 +95,16 @@ Both batch modes use fixed initial states and masses. The full study evaluates t
 
 ## Visualization
 
-After saving the default `all` and `full` studies, generate the figures from those records.
+Regenerate the six main figures from saved results without rerunning simulations.
 
 ```powershell
 pdm run python main.py plot
 pdm run python main.py plot --help
 ```
 
-The plotter reads the latest `all_*` and `full_*` directories under `results/`. Use `--case-dir` and `--full-dir` to select specific runs, or `--only` to export one image. The default export writes six 600 dpi PNGs to `figures/pendulum_<timestamp>/`. Each PNG records its source directory in the `Source` field.
+By default, `plot` reads both studies from the newest completed `reproduce_<timestamp>` under `results/`. It uses `manifest.json` to locate the paired `all` and `full` studies, including reused studies. If no complete pair is available, it falls back to the latest standalone `all_*` and `full_*` directories under `results/`.
+
+Use `--case-dir` or `--full-dir` to override a source and `--only` to export one image. The default export writes six 600 dpi PNGs to `figures/pendulum_<timestamp>/`. Each PNG records its source directory in the `Source` field. `reproduce` also renders the two supplementary figures.
 
 ## Saved results
 
@@ -91,16 +124,17 @@ Use `case_id` to match the same initial state and mass across controllers within
 
 ## Project layout
 
-| Path                                   | Contents                                  |
-| -------------------------------------- | ----------------------------------------- |
-| [main.py](main.py)                     | Command-line entry point                  |
-| [src/config.py](src/config.py)         | Default parameters                        |
-| [src/experiment.py](src/experiment.py) | Experiment setup and execution            |
-| [src/core/](src/core/)                 | Pendulum dynamics, simulation and metrics |
-| [src/controllers/](src/controllers/)   | Controller implementations                |
-| [src/results.py](src/results.py)       | Result storage                            |
-| [src/plotter/](src/plotter/)           | Plotting from saved results               |
-| [tests/](tests/)                       | Automated tests                           |
+| Path                                   | Contents                                                      |
+| -------------------------------------- | ------------------------------------------------------------- |
+| [main.py](main.py)                     | Command-line entry point                                      |
+| [src/config.py](src/config.py)         | Default parameters                                            |
+| [src/experiment.py](src/experiment.py) | Experiment setup and execution                                |
+| [src/core/](src/core/)                 | Pendulum dynamics, simulation and metrics                     |
+| [src/controllers/](src/controllers/)   | Controller implementations                                    |
+| [src/reproduction/](src/reproduction/) | Paired comparisons, solver sweeps, tables and appendix checks |
+| [src/results.py](src/results.py)       | Result storage                                                |
+| [src/plotter/](src/plotter/)           | Plotting from saved results                                   |
+| [tests/](tests/)                       | Automated tests                                               |
 
 ## Tests
 
