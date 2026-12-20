@@ -1,0 +1,15 @@
+[project]
+name = "multi-control-lab"
+version = "0.1.0"
+description = "Python comparison of robust PD, nonlinear MPC, and imitation learning for an inverted pendulum with uncertain mass. Evaluates stability guarantees, data requirements, and runtime."
+authors = [
+    {name = "Luka", email = "luka116@126.com"},
+]
+dependencies = ["numpy>=2.5.5", "scipy>=1.18.1", "matplotlib>=3.11.2", "pandas>=3.1.2", "pytest>=9.2.0"]
+requires-python = "==3.13.*"
+readme = "README.md"
+license = "MIT"
+
+
+[tool.pdm]
+distribution = false
